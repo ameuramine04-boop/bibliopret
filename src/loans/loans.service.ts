@@ -12,7 +12,17 @@ import { CreateLoanDto } from './dto/create-loan.dto.js';
 
 @Injectable()
 export class LoansService {
+  private static readonly LOAN_DURATION_DAYS = 14;
+  private static readonly MS_PER_DAY = 24 * 60 * 60 * 1000;
+
   constructor(private readonly dataSource: DataSource) {}
+
+  private computeDueDate(borrowedAt: Date): Date {
+    return new Date(
+      borrowedAt.getTime() +
+        LoansService.LOAN_DURATION_DAYS * LoansService.MS_PER_DAY,
+    );
+  }
 
   async create(dto: CreateLoanDto): Promise<Loan> {
     return this.dataSource.transaction(async (manager) => {
@@ -28,17 +38,14 @@ export class LoansService {
         throw new NotFoundException(`Member #${dto.memberId} not found`);
       }
 
-      // RM2: Un membre SUSPENDED ne peut pas emprunter (403)
       if (member.status === MemberStatus.SUSPENDED) {
         throw new ForbiddenException('Suspended members cannot borrow books');
       }
 
-      // RM1: Un livre sans exemplaire disponible ne peut pas etre emprunte (409)
       if (book.availableCopies <= 0) {
         throw new ConflictException('No available copies for this book');
       }
 
-      // RM3: Un membre a 3 emprunts en cours au maximum (409)
       const activeLoansCount = await manager.count(Loan, {
         where: { memberId: member.id, returnedAt: IsNull() },
       });
@@ -48,7 +55,6 @@ export class LoansService {
         );
       }
 
-      // RM4: Un membre n'emprunte pas deux fois le meme livre en meme temps (409)
       const duplicateActiveLoan = await manager.findOne(Loan, {
         where: {
           memberId: member.id,
@@ -62,20 +68,13 @@ export class LoansService {
         );
       }
 
-      // RM5: dueDate calculee par le serveur (+14 jours)
       const borrowedAt = new Date();
-      const dueDate = new Date(
-        borrowedAt.getTime() + 14 * 24 * 60 * 60 * 1000,
-      );
+      const dueDate = this.computeDueDate(borrowedAt);
 
-      // RM6: Diminuer availableCopies de 1 dans la transaction
-      book.availableCopies -= 1;
-      await manager.save(Book, book);
+      await manager.decrement(Book, { id: book.id }, 'availableCopies', 1);
 
       const loan = manager.create(Loan, {
-        book,
         bookId: book.id,
-        member,
         memberId: member.id,
         borrowedAt,
         dueDate,
@@ -83,7 +82,15 @@ export class LoansService {
         penalty: 0,
       });
 
-      return manager.save(Loan, loan);
+      const savedLoan = await manager.save(Loan, loan);
+      const updatedBook = await manager.findOne(Book, {
+        where: { id: book.id },
+      });
+      if (updatedBook) {
+        savedLoan.book = updatedBook;
+      }
+
+      return savedLoan;
     });
   }
 
