@@ -24,6 +24,11 @@ export class LoansController {
     return this.loansService.findAll();
   }
 
+  @Get('overdue')
+  findOverdue() {
+    return this.loansService.findOverdue();
+  }
+
   @Patch(':id/return')
   returnBook(@Param('id', ParseIntPipe) id: number) {
     return this.loansService.returnBook(id);

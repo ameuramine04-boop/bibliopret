@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, IsNull } from 'typeorm';
+import { DataSource, IsNull, LessThan } from 'typeorm';
 import { Book } from '../entities/book.entity.js';
 import { Loan } from '../entities/loan.entity.js';
 import { Member, MemberStatus } from '../entities/member.entity.js';
@@ -164,6 +164,17 @@ export class LoansService {
     return this.dataSource.getRepository(Loan).find({
       relations: { book: true, member: true },
       order: { id: 'ASC' },
+    });
+  }
+
+  findOverdue(now: Date = new Date()): Promise<Loan[]> {
+    return this.dataSource.getRepository(Loan).find({
+      where: {
+        returnedAt: IsNull(),
+        dueDate: LessThan(now),
+      },
+      relations: { book: true, member: true },
+      order: { dueDate: 'ASC' },
     });
   }
 }
