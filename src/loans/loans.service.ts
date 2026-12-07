@@ -16,6 +16,7 @@ export class LoansService {
   private static readonly MS_PER_DAY = 24 * 60 * 60 * 1000;
   private static readonly PENALTY_PER_DAY = 0.5;
   private static readonly MAX_PENALTY = 10;
+  private static readonly SUSPENSION_THRESHOLD_DAYS = 7;
 
   constructor(private readonly dataSource: DataSource) {}
 
@@ -135,6 +136,17 @@ export class LoansService {
       loan.penalty = penalty;
 
       await manager.increment(Book, { id: loan.bookId }, 'availableCopies', 1);
+
+      if (lateDays > LoansService.SUSPENSION_THRESHOLD_DAYS) {
+        const member = await manager.findOne(Member, {
+          where: { id: loan.memberId },
+        });
+        if (member) {
+          member.status = MemberStatus.SUSPENDED;
+          await manager.save(Member, member);
+          loan.member = member;
+        }
+      }
 
       const savedLoan = await manager.save(Loan, loan);
       const updatedBook = await manager.findOne(Book, {
