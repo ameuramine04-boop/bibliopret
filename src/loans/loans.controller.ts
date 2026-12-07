@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { CreateLoanDto } from './dto/create-loan.dto.js';
 import { LoansService } from './loans.service.js';
 
@@ -14,5 +22,10 @@ export class LoansController {
   @Get()
   findAll() {
     return this.loansService.findAll();
+  }
+
+  @Patch(':id/return')
+  returnBook(@Param('id', ParseIntPipe) id: number) {
+    return this.loansService.returnBook(id);
   }
 }

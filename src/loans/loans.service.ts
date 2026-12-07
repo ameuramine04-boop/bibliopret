@@ -14,6 +14,8 @@ import { CreateLoanDto } from './dto/create-loan.dto.js';
 export class LoansService {
   private static readonly LOAN_DURATION_DAYS = 14;
   private static readonly MS_PER_DAY = 24 * 60 * 60 * 1000;
+  private static readonly PENALTY_PER_DAY = 0.5;
+  private static readonly MAX_PENALTY = 10;
 
   constructor(private readonly dataSource: DataSource) {}
 
@@ -22,6 +24,22 @@ export class LoansService {
       borrowedAt.getTime() +
         LoansService.LOAN_DURATION_DAYS * LoansService.MS_PER_DAY,
     );
+  }
+
+  private computeLateDays(dueDate: Date, returnedAt: Date): number {
+    const diffMs = returnedAt.getTime() - dueDate.getTime();
+    if (diffMs <= 0) {
+      return 0;
+    }
+    return Math.ceil(diffMs / LoansService.MS_PER_DAY);
+  }
+
+  private computePenalty(lateDays: number): number {
+    if (lateDays <= 0) {
+      return 0;
+    }
+    const rawPenalty = lateDays * LoansService.PENALTY_PER_DAY;
+    return Number(Math.min(rawPenalty, LoansService.MAX_PENALTY).toFixed(2));
   }
 
   async create(dto: CreateLoanDto): Promise<Loan> {
@@ -85,6 +103,42 @@ export class LoansService {
       const savedLoan = await manager.save(Loan, loan);
       const updatedBook = await manager.findOne(Book, {
         where: { id: book.id },
+      });
+      if (updatedBook) {
+        savedLoan.book = updatedBook;
+      }
+
+      return savedLoan;
+    });
+  }
+
+  async returnBook(loanId: number): Promise<Loan> {
+    return this.dataSource.transaction(async (manager) => {
+      const loan = await manager.findOne(Loan, {
+        where: { id: loanId },
+        relations: { book: true, member: true },
+      });
+
+      if (!loan) {
+        throw new NotFoundException(`Loan #${loanId} not found`);
+      }
+
+      if (loan.returnedAt !== null) {
+        throw new ConflictException(`Loan #${loanId} has already been returned`);
+      }
+
+      const returnedAt = new Date();
+      const lateDays = this.computeLateDays(new Date(loan.dueDate), returnedAt);
+      const penalty = this.computePenalty(lateDays);
+
+      loan.returnedAt = returnedAt;
+      loan.penalty = penalty;
+
+      await manager.increment(Book, { id: loan.bookId }, 'availableCopies', 1);
+
+      const savedLoan = await manager.save(Loan, loan);
+      const updatedBook = await manager.findOne(Book, {
+        where: { id: loan.bookId },
       });
       if (updatedBook) {
         savedLoan.book = updatedBook;
