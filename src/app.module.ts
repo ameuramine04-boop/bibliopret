@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Book } from './entities/book.entity.js';
+import { Loan } from './entities/loan.entity.js';
+import { Member } from './entities/member.entity.js';
 
 @Module({
   imports: [
@@ -17,10 +20,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
         username: config.get<string>('DB_USERNAME', 'root'),
         password: config.get<string>('DB_PASSWORD', ''),
         database: config.get<string>('DB_DATABASE', 'biblio'),
+        entities: [Book, Member, Loan],
         autoLoadEntities: true,
         synchronize: true,
       }),
     }),
+    TypeOrmModule.forFeature([Book, Member, Loan]),
   ],
 })
 export class AppModule {}
