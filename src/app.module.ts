@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BooksModule } from './books/books.module.js';
 import { Book } from './entities/book.entity.js';
 import { Loan } from './entities/loan.entity.js';
 import { Member } from './entities/member.entity.js';
@@ -26,6 +27,7 @@ import { Member } from './entities/member.entity.js';
       }),
     }),
     TypeOrmModule.forFeature([Book, Member, Loan]),
+    BooksModule,
   ],
 })
 export class AppModule {}
