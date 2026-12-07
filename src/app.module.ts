@@ -5,6 +5,7 @@ import { BooksModule } from './books/books.module.js';
 import { Book } from './entities/book.entity.js';
 import { Loan } from './entities/loan.entity.js';
 import { Member } from './entities/member.entity.js';
+import { MembersModule } from './members/members.module.js';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { Member } from './entities/member.entity.js';
     }),
     TypeOrmModule.forFeature([Book, Member, Loan]),
     BooksModule,
+    MembersModule,
   ],
 })
 export class AppModule {}
